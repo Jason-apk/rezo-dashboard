@@ -10,4 +10,4 @@ export const LINE_PALETTE = [
   "#92400e", // brun
 ] as const;
 
-export const IDLE_LINE_COLOR = "#b9bec8";
+export const IDLE_LINE_COLOR = "#7f8aa3";

@@ -1,0 +1,162 @@
+/* ---------- Arrêts ---------- */
+.rezo-stop {
+  width: 28px;
+  height: 38px;
+  filter: drop-shadow(0 2px 2px rgb(15 23 42 / 0.18));
+}
+
+.rezo-stop:hover {
+  z-index: 10;
+}
+
+.rezo-stop__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  transition: transform 0.15s ease;
+}
+
+.rezo-stop:hover .rezo-stop__inner {
+  transform: scale(1.12);
+}
+
+.rezo-stop__inner svg {
+  display: block;
+}
+
+.rezo-stop__label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 3px);
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0f172a;
+  font: 600 11px/1.5 system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.rezo-stop:hover .rezo-stop__label,
+.rezo-stop--labeled .rezo-stop__label {
+  opacity: 1;
+}
+
+/* ---------- Bus ---------- */
+.rezo-bus {
+  width: 46px;
+  height: 34px;
+  cursor: pointer;
+  --bus-color: #22c55e;
+  filter: drop-shadow(0 2px 2px rgb(15 23 42 / 0.2));
+}
+
+.rezo-bus:hover,
+.rezo-bus--selected {
+  z-index: 20;
+}
+
+.rezo-bus__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.rezo-bus__inner svg {
+  display: block;
+}
+
+.rezo-bus:hover .rezo-bus__inner {
+  transform: scale(1.1);
+}
+
+.rezo-bus--selected .rezo-bus__inner {
+  transform: scale(1.18);
+}
+
+.rezo-bus--dim .rezo-bus__inner {
+  opacity: 0.4;
+}
+
+.rezo-bus:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.rezo-bus__label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--bus-color);
+  background: #fff;
+  color: #0f172a;
+  font: 600 11px/1.5 system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.25);
+  pointer-events: none;
+}
+
+.rezo-bus__eta {
+  color: var(--bus-color);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Panneau de détail ---------- */
+@keyframes rezo-slide-in {
+  from { opacity: 0; transform: translateX(20px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes rezo-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.rezo-panel   { animation: rezo-slide-in 0.22s ease-out; }
+.rezo-overlay { animation: rezo-fade-in 0.18s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rezo-panel,
+  .rezo-overlay { animation: none; }
+}
+
+
+/* ---------- Flou haut / bas de la liste d'ETA ---------- */
+.rezo-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 76px;
+  z-index: 1;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.rezo-edge--top {
+  top: 0;
+  background: linear-gradient(to bottom, var(--background) 8%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent);
+  mask-image: linear-gradient(to bottom, #000 25%, transparent);
+}
+
+.rezo-edge--bottom {
+  bottom: 0;
+  background: linear-gradient(to top, var(--background) 8%, transparent);
+  -webkit-mask-image: linear-gradient(to top, #000 25%, transparent);
+  mask-image: linear-gradient(to top, #000 25%, transparent);
+}

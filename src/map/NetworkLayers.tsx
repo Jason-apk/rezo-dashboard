@@ -6,14 +6,12 @@ import { useLineColors } from "@/hooks/useLineColors";
 import { useNetwork } from "@/hooks/useNetwork";
 import { coordinatesBounds } from "@/map/geo";
 import { useMap } from "@/map/MapContext";
-import {
-  buildNetworkGeoJson,
-  type NetworkFeatureProps,
-} from "@/map/networkGeoJson";
+import { buildNetworkGeoJson, type NetworkFeatureProps } from "@/map/networkGeoJson";
 import { useMapSelection } from "@/map/useMapSelection";
 
 const SOURCE_ID = "network";
 const LAYER = {
+  casingAll: "network-casing-all",
   base: "network-base",
   casing: "network-selected-casing",
   active: "network-selected",
@@ -30,14 +28,18 @@ interface StyleParams {
 function applyNetworkStyle(map: MapLibreMap, p: StyleParams) {
   if (!map.getLayer(LAYER.base)) return;
 
-  const isConnected: ExpressionSpecification = [
-    "in",
-    ["get", "key"],
-    ["literal", p.connectedKeys],
-  ];
+  const isConnected: ExpressionSpecification = ["in", ["get", "key"], ["literal", p.connectedKeys]];
+
+  // Une ligne est sélectionnée : les autres s'estompent (les deux sens de la ligne restent nets)
+  const opacity: ExpressionSpecification | number = p.selectedLine
+    ? ["case", ["==", ["get", "line_number"], p.selectedLine], 0.95, 0.3]
+    : 0.95;
 
   // Les lignes connectées sont dessinées par-dessus les lignes au repos
-  map.setLayoutProperty(LAYER.base, "line-sort-key", ["case", isConnected, 1, 0]);
+  for (const id of [LAYER.casingAll, LAYER.base]) {
+    map.setLayoutProperty(id, "line-sort-key", ["case", isConnected, 1, 0]);
+    map.setPaintProperty(id, "line-opacity", opacity);
+  }
 
   map.setPaintProperty(LAYER.base, "line-color", [
     "case",
@@ -45,24 +47,18 @@ function applyNetworkStyle(map: MapLibreMap, p: StyleParams) {
     ["get", "color"],
     IDLE_LINE_COLOR,
   ]);
-
   map.setPaintProperty(LAYER.base, "line-width", [
-    "interpolate",
-    ["linear"],
-    ["zoom"],
-    9, ["case", isConnected, 2, 1.2],
-    14, ["case", isConnected, 4, 2.4],
-    18, ["case", isConnected, 8, 5],
+    "interpolate", ["linear"], ["zoom"],
+    9, ["case", isConnected, 2.2, 1.6],
+    14, ["case", isConnected, 4.5, 3.2],
+    18, ["case", isConnected, 9, 6.5],
   ]);
-
-  // Une ligne est sélectionnée : les autres lignes s'estompent (les deux sens de la ligne restent visibles)
-  map.setPaintProperty(
-    LAYER.base,
-    "line-opacity",
-    p.selectedLine
-      ? ["case", ["==", ["get", "line_number"], p.selectedLine], 0.95, 0.3]
-      : 0.95,
-  );
+  map.setPaintProperty(LAYER.casingAll, "line-width", [
+    "interpolate", ["linear"], ["zoom"],
+    9, ["case", isConnected, 4.8, 3.8],
+    14, ["case", isConnected, 8, 6.5],
+    18, ["case", isConnected, 13, 10.5],
+  ]);
 
   const selectedFilter: ExpressionSpecification = ["==", ["get", "key"], p.selectedKey ?? ""];
   map.setFilter(LAYER.casing, selectedFilter);
@@ -74,18 +70,18 @@ export function NetworkLayers() {
   const { data: network } = useNetwork();
   const colors = useLineColors();
   const connectedKeys = useConnectedLineKeys();
-  const selection = useMapSelection();
-  const { select, openDetail, clear, selectedKey, line: selectedLine, direction } = selection;
+  const { select, openDetail, clear, selectedKey, line: selectedLine, direction } = useMapSelection();
 
   const collection = useMemo(
     () => (network ? buildNetworkGeoJson(network, colors) : null),
     [network, colors],
   );
 
-  // Dernier état d'apparence connu : relu à la création des couches
   const styleParams = useRef<StyleParams>({ connectedKeys: [], selectedLine: null, selectedKey: null });
   // true quand la sélection vient d'un clic sur la carte : on ne recadre pas la caméra
   const skipFit = useRef(false);
+  // Le premier cadrage est géré par <CameraIntro />
+  const cameraInitialised = useRef(false);
 
   // 1. Apparence : à chaque changement de connexion ou de sélection
   useEffect(() => {
@@ -100,6 +96,15 @@ export function NetworkLayers() {
     map.addSource(SOURCE_ID, { type: "geojson", data: collection });
 
     const layout = { "line-cap": "round", "line-join": "round" } as const;
+
+    // Liseré blanc sous toutes les lignes : elles se détachent des routes du fond de carte
+    map.addLayer({
+      id: LAYER.casingAll,
+      type: "line",
+      source: SOURCE_ID,
+      layout,
+      paint: { "line-color": "#ffffff", "line-width": 4, "line-opacity": 0.95 },
+    });
 
     map.addLayer({
       id: LAYER.base,
@@ -146,7 +151,7 @@ export function NetworkLayers() {
 
     return () => {
       try {
-        for (const id of [LAYER.hit, LAYER.active, LAYER.casing, LAYER.base]) {
+        for (const id of [LAYER.hit, LAYER.active, LAYER.casing, LAYER.base, LAYER.casingAll]) {
           if (map.getLayer(id)) map.removeLayer(id);
         }
         if (map.getSource(SOURCE_ID)) map.removeSource(SOURCE_ID);
@@ -158,7 +163,6 @@ export function NetworkLayers() {
 
   // 3. Interactions : clic = sélection, double-clic = détail, vide / Échap = désélection
   useEffect(() => {
-    // Le double-clic sert à ouvrir le panneau, pas à zoomer
     map.doubleClickZoom.disable();
 
     const pickLine = (event: MapMouseEvent): NetworkFeatureProps | undefined => {
@@ -205,9 +209,16 @@ export function NetworkLayers() {
     };
   }, [map, selectedKey, select, openDetail, clear]);
 
-  // 4. Caméra : quand la sélection vient de l'extérieur (lien du dashboard, rechargement)
+  // 4. Caméra : quand la sélection change depuis l'extérieur (retour arrière du navigateur...)
   useEffect(() => {
-    if (!network || !selectedLine || direction === null) return;
+    if (!network) return;
+
+    if (!cameraInitialised.current) {
+      cameraInitialised.current = true; // premier passage : <CameraIntro /> s'en charge
+      return;
+    }
+
+    if (!selectedLine || direction === null) return;
 
     if (skipFit.current) {
       skipFit.current = false;
@@ -220,11 +231,7 @@ export function NetworkLayers() {
     const bounds = geometry ? coordinatesBounds(geometry.coordinates) : null;
     if (!bounds) return;
 
-    map.fitBounds(bounds, {
-      padding: { top: 72, bottom: 72, left: 72, right: 72 },
-      maxZoom: 15,
-      duration: 700,
-    });
+    map.fitBounds(bounds, { padding: 72, maxZoom: 15, duration: 700 });
   }, [map, network, selectedLine, direction]);
 
   return null;

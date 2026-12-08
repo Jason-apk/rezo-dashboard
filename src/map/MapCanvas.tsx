@@ -1,76 +1,80 @@
-import { Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import {
+  GPUInitializationError,
+  Map as MapLibreMap,
+  NavigationControl,
+  setWorkerUrl,
+} from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import "@/map/map.css";
+import { CAMERA } from "@/map/camera";
 import { MapContext } from "@/map/MapContext";
 import { SOURCE, mapStyle } from "@/map/mapStyle";
-//import "@/map/map.css";
 
-// MapLibre v6 + Vite : indique au navigateur où trouver le worker (une seule fois, au chargement du module)
+// MapLibre v6 + Vite : emplacement du worker (une seule fois, au chargement du module)
 setWorkerUrl(workerUrl);
-
-// Vue de repli avant l'ajustement sur le réseau : centre de Lomé [lng, lat]
-const LOME_CENTER: [number, number] = [1.22, 6.17];
 
 interface MapCanvasProps {
   className?: string;
+  /** Appelé quand la carte est prête (instance) ou détruite (null). */
+  onMapChange?: (map: MapLibreMap | null) => void;
+  /** Couches et overlays : rendus seulement quand le style est chargé. */
   children?: ReactNode;
 }
 
-export function MapCanvas({ className, children }: MapCanvasProps) {
+export function MapCanvas({ className, onMapChange, children }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibreMap | null>(null);
-  const [logs, setLogs] = useState<string[]>([]);
+  const [baseMapError, setBaseMapError] = useState(false);
+  const [fatalError, setFatalError] = useState<string | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-
-    const log = (message: string) => setLogs((prev) => [...prev.slice(-7), message]);
-
-    log(`conteneur : ${container.clientWidth} x ${container.clientHeight} px`);
-    log(`WebGL2 : ${document.createElement("canvas").getContext("webgl2") ? "oui" : "NON"}`);
 
     let instance: MapLibreMap;
     try {
       instance = new MapLibreMap({
         container,
         style: mapStyle,
-        center: LOME_CENTER,
-        zoom: 11,
-        minZoom: 8,
-        maxPitch: 70,
+        center: CAMERA.fallbackCenter,
+        zoom: CAMERA.introStartZoom,
+        minZoom: 5,
+        maxPitch: 75,
         attributionControl: { compact: true },
       });
     } catch (error) {
-      log(`ERREUR création : ${(error as Error).message}`);
       console.error("[map] création impossible", error);
+      setFatalError(
+        error instanceof GPUInitializationError
+          ? "Votre navigateur ne supporte pas WebGL2, nécessaire pour afficher la carte. Activez l'accélération matérielle ou essayez un autre navigateur."
+          : "La carte n'a pas pu démarrer.",
+      );
       return;
     }
 
     instance.addControl(
-      new NavigationControl({ showCompass: false, visualizePitch: false }),
+      new NavigationControl({ showCompass: true, visualizePitch: true }),
       "top-left",
     );
 
-        if (import.meta.env.DEV) {
+    if (import.meta.env.DEV) {
       (window as unknown as { __map?: MapLibreMap }).__map = instance;
     }
 
-    let disposed = false;
-
     instance.on("error", (event) => {
-      const message = (event.error as Error | undefined)?.message ?? "erreur inconnue";
-      log(`ERREUR carte : ${message}`);
       console.error("[map]", event.error);
+      const sourceId = (event as unknown as { sourceId?: string }).sourceId;
+      if (sourceId === SOURCE) setBaseMapError(true);
     });
     instance.on("sourcedata", (event) => {
-      if (event.sourceId === SOURCE && event.isSourceLoaded) log("tuiles : source chargée");
+      if (event.sourceId === SOURCE && event.isSourceLoaded) setBaseMapError(false);
     });
-    instance.on("idle", () => log("carte : rendu terminé (idle)"));
+
+    let disposed = false;
     instance.once("style.load", () => {
-      log("style chargé");
       if (!disposed) setMap(instance);
     });
 
@@ -85,13 +89,30 @@ export function MapCanvas({ className, children }: MapCanvasProps) {
     };
   }, []);
 
+  useEffect(() => {
+    onMapChange?.(map);
+  }, [map, onMapChange]);
+
   return (
     <div className={cn("absolute inset-0 overflow-hidden bg-neutral-200", className)}>
+      {/* Style inline volontaire : le CSS de MapLibre impose position: relative à ce conteneur */}
       <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
-      {import.meta.env.DEV && (
-        <pre className="pointer-events-none absolute right-2 top-2 z-20 max-w-[60%] whitespace-pre-wrap rounded-md bg-black/80 p-2 text-[11px] leading-tight text-green-300">
-          {logs.join("\n") || "aucun log"}
-        </pre>
+
+      {fatalError && (
+        <div
+          role="alert"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-background p-6 text-center"
+        >
+          <p className="max-w-sm text-sm text-muted-foreground">{fatalError}</p>
+        </div>
+      )}
+
+      {baseMapError && !fatalError && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-12 z-10 flex justify-center">
+          <p className="rounded-md bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow">
+            Fond de carte indisponible (réseau ?)
+          </p>
+        </div>
       )}
 
       {map && <MapContext.Provider value={map}>{children}</MapContext.Provider>}

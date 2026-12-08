@@ -91,6 +91,16 @@ export function useMapSelection() {
     [write],
   );
 
+    const openBus = useCallback(
+    (lineNumber: string, dir: Direction, key: string) =>
+      write((next) => {
+        applyLine(next, lineNumber, dir);
+        next.set("bus", key);
+        next.set("detail", "1");
+      }),
+    [write],
+  );
+
   return {
     line,
     direction,
@@ -103,5 +113,6 @@ export function useMapSelection() {
     selectBus,
     clearBus,
     clear,
+    openBus
   };
 }

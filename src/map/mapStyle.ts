@@ -6,17 +6,19 @@ const ATTRIBUTION =
   'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>';
 
 export const SOURCE = "openmaptiles";
-// Palette Wave-like : tout est pâle, pour que les lignes de bus soient le seul élément coloré
+
+// Fond volontairement très pâle : les lignes de bus doivent être le seul élément marqué
 const COLORS = {
   background: "#f3f4f1",
-  water: "#cfe1ee",
-  roadMinor: "#dcddd6",
-  roadMajor: "#c6c8c0",
+  water: "#d4e3ee",
+  roadMinor: "#e6e7e2",
+  roadMajor: "#d9dbd5",
+  building: "#e1e3dd",
 };
 
 export const mapStyle: StyleSpecification = {
   version: 8,
-  name: "rezo-minimal",
+  name: "rezo-minimal-3d",
   sources: {
     [SOURCE]: {
       type: "vector",
@@ -42,13 +44,13 @@ export const mapStyle: StyleSpecification = {
       type: "line",
       source: SOURCE,
       "source-layer": "transportation",
-      minzoom: 12,
+      minzoom: 11,
       filter: ["match", ["get", "class"], ["minor", "tertiary"], true, false],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": COLORS.roadMinor,
-// dans roads-minor
-"line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 11, 0.6, 15, 1.8, 18, 9],      },
+        "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 11, 0.5, 15, 1.4, 18, 8],
+      },
     },
     {
       id: "roads-major",
@@ -56,18 +58,25 @@ export const mapStyle: StyleSpecification = {
       source: SOURCE,
       "source-layer": "transportation",
       minzoom: 8,
-      filter: [
-        "match",
-        ["get", "class"],
-        ["motorway", "trunk", "primary", "secondary"],
-        true,
-        false,
-      ],
+      filter: ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary"], true, false],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": COLORS.roadMajor,
-// dans roads-major
-"line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 8, 0.8, 12, 2, 15, 4, 18, 14],      },
+        "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 8, 0.6, 12, 1.6, 15, 3.4, 18, 13],
+      },
+    },
+    {
+      id: "buildings-3d",
+      type: "fill-extrusion",
+      source: SOURCE,
+      "source-layer": "building",
+      minzoom: 13,
+      paint: {
+        "fill-extrusion-color": COLORS.building,
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], 5],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+        "fill-extrusion-opacity": 0.85,
+      },
     },
   ],
 };

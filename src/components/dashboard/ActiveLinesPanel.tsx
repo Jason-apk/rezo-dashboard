@@ -13,6 +13,17 @@ function mapLink(row: ActiveLineRow, busKey: string): string {
     line: row.lineNumber,
     direction: String(row.direction),
     bus: busKey,
+    detail: "1",
+
+  });
+  return `/map?${params}`;
+}
+
+function lineLink(row: ActiveLineRow): string {
+  const params = new URLSearchParams({
+    line: row.lineNumber,
+    direction: String(row.direction),
+    detail: "1",
   });
   return `/map?${params}`;
 }
@@ -33,18 +44,23 @@ function Legend() {
 function LineRow({ row }: { row: ActiveLineRow }) {
   return (
     <li className="flex flex-wrap items-center gap-x-[13px] gap-y-2 rounded-lg border bg-background/50 p-[13px]">
-      <span className="flex h-8 min-w-12 items-center justify-center rounded-md bg-primary px-2 text-sm font-semibold text-primary-foreground">
-        {row.lineNumber}
-      </span>
-
-      <div className="min-w-0 flex-1 basis-[144px]">
-        <p className="truncate text-sm font-medium">
-          {row.destination ? `→ ${row.destination}` : `Sens ${row.direction}`}
-        </p>
-        {row.lineName && (
-          <p className="truncate text-xs text-muted-foreground">{row.lineName}</p>
-        )}
-      </div>
+      <Link
+        to={lineLink(row)}
+        aria-label={`Voir la ligne ${row.lineNumber} sur la carte`}
+        className="flex min-w-0 flex-1 basis-[200px] items-center gap-[13px] rounded-md transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <span className="flex h-8 min-w-12 items-center justify-center rounded-md bg-primary px-2 text-sm font-semibold text-primary-foreground">
+          {row.lineNumber}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">
+            {row.destination ? `→ ${row.destination}` : `Sens ${row.direction}`}
+          </span>
+          {row.lineName && (
+            <span className="block truncate text-xs text-muted-foreground">{row.lineName}</span>
+          )}
+        </span>
+      </Link>
 
       <div className="flex flex-wrap items-center gap-1">
         {row.buses.map((bus) => {
@@ -69,7 +85,6 @@ function LineRow({ row }: { row: ActiveLineRow }) {
     </li>
   );
 }
-
 export function ActiveLinesPanel({ className }: { className?: string }) {
   const { rows, totalBuses, isLoading, isError, error } = useActiveLines();
 
